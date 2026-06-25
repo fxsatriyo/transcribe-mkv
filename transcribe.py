@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""
+Meeting Transcription Script
+Transcribes MKV video files to text using OpenAI Whisper.
+
+Usage:
+    # Transcribe all MKV files in a folder:
+    python transcribe_meetings.py /path/to/meetings/
+
+    # Transcribe a single file:
+    python transcribe_meetings.py /path/to/meeting.mkv
+
+    # Specify output folder:
+    python transcribe_meetings.py /path/to/meetings/ --output /path/to/transcripts/
+
+    # Use a larger (more accurate) model:
+    python transcribe_meetings.py /path/to/meetings/ --model medium
+
+    # Include timestamps (one per segment, e.g. every ~5-10 seconds):
+    python transcribe_meetings.py /path/to/meetings/ --timestamps
+
+Requirements:
+    pip install openai-whisper
+    ffmpeg must be installed (https://ffmpeg.org)
+"""
+
+import argparse
+import os
+import sys
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def install_whisper():
+    """Install openai-whisper if not present."""
+    print("Installing openai-whisper (first-time setup)...")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "openai-whisper", "--break-system-packages", "-q"])
+    print("Done.\n")
+
+
+def format_timestamp(seconds: float) -> str:
+    """Convert seconds to [HH:MM:SS] or [MM:SS] format."""
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    if h > 0:
+        return f"[{h:02d}:{m:02d}:{s:02d}]"
+    return f"[{m:02d}:{s:02d}]"
+
+
+def build_transcript(result: dict, timestamps: bool) -> str:
+    """Format Whisper result into a transcript string."""
+    if not timestamps:
+        return result["text"].strip()
+
+    lines = []
+    for segment in result.get("segments", []):
+        ts = format_timestamp(segment["start"])
+        text = segment["text"].strip()
+        lines.append(f"{ts} {text}")
+    return "\n".join(lines)
+
+
+def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool = False):
+    """Extract audio from MKV and transcribe it."""
+    output_path = output_dir / (video_path.stem + ".txt")
+
+    if output_path.exists():
+        print(f"  [skip] Transcript already exists: {output_path.name}")
+        return output_path
+
+    print(f"  Extracting audio from {video_path.name}...")
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        tmp_audio = tmp.name
+
+    try:
+        # Extract audio with ffmpeg
+        ffmpeg_result = subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(video_path),
+                "-vn",                  # no video
+                "-acodec", "pcm_s16le", # WAV format Whisper prefers
+                "-ar", "16000",         # 16kHz sample rate
+                "-ac", "1",             # mono
+                tmp_audio,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if ffmpeg_result.returncode != 0:
+            print(f"  [error] ffmpeg failed: {ffmpeg_result.stderr[-300:]}")
+            return None
+
+        print(f"  Transcribing (this may take a while for long videos)...")
+        result = model.transcribe(tmp_audio, verbose=False)
+        text = build_transcript(result, timestamps)
+
+        # Write transcript
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(text, encoding="utf-8")
+        duration = result.get("duration", 0)
+        mins = int(duration // 60)
+        secs = int(duration % 60)
+        print(f"  [done] {output_path.name}  ({mins}m {secs}s of audio, {len(text):,} chars)")
+        return output_path
+
+    finally:
+        if os.path.exists(tmp_audio):
+            os.unlink(tmp_audio)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Transcribe MKV meeting recordings to text files.")
+    parser.add_argument("input", help="Path to an MKV file or a folder containing MKV files")
+    parser.add_argument("--output", "-o", help="Output folder for transcripts (default: same as input)")
+    parser.add_argument(
+        "--model", "-m",
+        default="base",
+        choices=["tiny", "base", "small", "medium", "large"],
+        help="Whisper model size. Larger = more accurate but slower. (default: base)",
+    )
+    parser.add_argument(
+        "--timestamps", "-t",
+        action="store_true",
+        help="Prefix each segment with a timestamp like [MM:SS] or [HH:MM:SS]",
+    )
+    args = parser.parse_args()
+
+    # Install whisper if needed
+    try:
+        import whisper
+    except ImportError:
+        install_whisper()
+        import whisper
+
+    input_path = Path(args.input)
+
+    # Collect files to process
+    if input_path.is_file():
+        if input_path.suffix.lower() != ".mkv":
+            print(f"Error: {input_path} is not an MKV file.")
+            sys.exit(1)
+        files = [input_path]
+        default_output = input_path.parent
+    elif input_path.is_dir():
+        files = sorted(input_path.glob("*.mkv")) + sorted(input_path.glob("*.MKV"))
+        default_output = input_path
+        if not files:
+            print(f"No MKV files found in: {input_path}")
+            sys.exit(1)
+    else:
+        print(f"Error: {input_path} does not exist.")
+        sys.exit(1)
+
+    output_dir = Path(args.output) if args.output else default_output / "transcripts"
+
+    print(f"Found {len(files)} MKV file(s)")
+    print(f"Model: {args.model}  |  Timestamps: {'yes' if args.timestamps else 'no'}  |  Output folder: {output_dir}\n")
+
+    # Load model once for all files
+    print(f"Loading Whisper '{args.model}' model (downloads on first use)...")
+    model = whisper.load_model(args.model)
+    print("Model ready.\n")
+
+    succeeded, failed = [], []
+    for i, f in enumerate(files, 1):
+        print(f"[{i}/{len(files)}] {f.name}")
+        result = transcribe_file(f, output_dir, model, timestamps=args.timestamps)
+        (succeeded if result else failed).append(f.name)
+
+    print(f"\n{'='*50}")
+    print(f"Done. {len(succeeded)} succeeded, {len(failed)} failed.")
+    if failed:
+        print("Failed files:", ", ".join(failed))
+    if succeeded:
+        print(f"Transcripts saved to: {output_dir}")
+
+
+if __name__ == "__main__":
+    main()
