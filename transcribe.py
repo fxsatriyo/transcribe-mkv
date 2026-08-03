@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Meeting Transcription Script
-Transcribes MKV video files to text using OpenAI Whisper.
+Transcribes MKV/MP4 video files to text using OpenAI Whisper.
 
 Usage:
     # Transcribe all MKV files in a folder:
@@ -63,7 +63,7 @@ def build_transcript(result: dict, timestamps: bool) -> str:
 
 
 def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool = False):
-    """Extract audio from MKV and transcribe it."""
+    """Extract audio from a video file and transcribe it."""
     output_path = output_dir / (video_path.stem + ".txt")
 
     if output_path.exists():
@@ -111,8 +111,8 @@ def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool 
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Transcribe MKV meeting recordings to text files.")
-    parser.add_argument("input", help="Path to an MKV file or a folder containing MKV files")
+    parser = argparse.ArgumentParser(description="Transcribe MKV/MP4 meeting recordings to text files.")
+    parser.add_argument("input", help="Path to an MKV/MP4 file or a folder containing them")
     parser.add_argument("--output", "-o", help="Output folder for transcripts (default: same as input)")
     parser.add_argument(
         "--model", "-m",
@@ -137,17 +137,21 @@ def main():
     input_path = Path(args.input)
 
     # Collect files to process
+    video_exts = {".mkv", ".mp4"}
     if input_path.is_file():
-        if input_path.suffix.lower() != ".mkv":
-            print(f"Error: {input_path} is not an MKV file.")
+        if input_path.suffix.lower() not in video_exts:
+            print(f"Error: {input_path} is not a supported video file (.mkv, .mp4).")
             sys.exit(1)
         files = [input_path]
         default_output = input_path.parent
     elif input_path.is_dir():
-        files = sorted(input_path.glob("*.mkv")) + sorted(input_path.glob("*.MKV"))
+        files = sorted(
+            f for f in input_path.iterdir()
+            if f.is_file() and f.suffix.lower() in video_exts
+        )
         default_output = input_path
         if not files:
-            print(f"No MKV files found in: {input_path}")
+            print(f"No video files (.mkv, .mp4) found in: {input_path}")
             sys.exit(1)
     else:
         print(f"Error: {input_path} does not exist.")
@@ -155,7 +159,7 @@ def main():
 
     output_dir = Path(args.output) if args.output else default_output / "transcripts"
 
-    print(f"Found {len(files)} MKV file(s)")
+    print(f"Found {len(files)} video file(s)")
     print(f"Model: {args.model}  |  Timestamps: {'yes' if args.timestamps else 'no'}  |  Output folder: {output_dir}\n")
 
     # Load model once for all files
