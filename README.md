@@ -1,8 +1,8 @@
 # transcribe
 
-Transcribe MKV/MP4 meeting recordings to text using [OpenAI Whisper](https://github.com/openai/whisper).
+Transcribe MKV/MP4 video and MP3 audio meeting recordings to text using [OpenAI Whisper](https://github.com/openai/whisper).
 
-The script extracts audio from each video with `ffmpeg`, runs it through Whisper, and writes a `.txt` transcript next to the input (or to a folder you choose). It works on a single file or a whole folder of recordings, and skips any file that already has a transcript.
+The script extracts audio from each recording with `ffmpeg`, runs it through Whisper, and writes a `.txt` transcript next to the input (or to a folder you choose). It works on a single file or a whole folder of recordings, and skips any file that already has a transcript.
 
 ## Requirements
 
@@ -17,11 +17,12 @@ The script extracts audio from each video with `ffmpeg`, runs it through Whisper
 ## Usage
 
 ```bash
-# Transcribe all MKV/MP4 files in a folder
+# Transcribe all MKV/MP4/MP3 files in a folder
 python transcribe.py /path/to/meetings/
 
-# Transcribe a single file (.mkv or .mp4)
+# Transcribe a single file (.mkv, .mp4 or .mp3)
 python transcribe.py /path/to/meeting.mp4
+python transcribe.py /path/to/meeting.mp3
 
 # Choose an output folder for transcripts
 python transcribe.py /path/to/meetings/ --output /path/to/transcripts/
@@ -37,19 +38,19 @@ python transcribe.py /path/to/meetings/ --timestamps
 
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
-| `input` | — | required | Path to an MKV/MP4 file or a folder of MKV/MP4 files |
+| `input` | — | required | Path to an MKV/MP4/MP3 file or a folder of such files |
 | `--output` | `-o` | `<input>/transcripts` | Output folder for transcript files |
 | `--model` | `-m` | `base` | Whisper model size: `tiny`, `base`, `small`, `medium`, `large`. Larger = more accurate but slower |
 | `--timestamps` | `-t` | off | Prefix each segment with a timestamp |
 
 ## How it works
 
-1. Collects `.mkv` and `.mp4` files from the input path (single file or folder).
+1. Collects `.mkv`, `.mp4` and `.mp3` files from the input path (single file or folder).
 2. Loads the chosen Whisper model once (downloaded on first use).
-3. For each video:
-   - Extracts mono 16 kHz WAV audio via `ffmpeg`.
+3. For each file:
+   - Extracts/converts to mono 16 kHz WAV audio via `ffmpeg`.
    - Transcribes the audio with Whisper.
-   - Writes a `.txt` file named after the video.
+   - Writes a `.txt` file named after the input file.
    - Skips the file if its transcript already exists.
 4. Prints a summary of succeeded and failed files.
 

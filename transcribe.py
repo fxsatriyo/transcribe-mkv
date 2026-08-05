@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
 Meeting Transcription Script
-Transcribes MKV/MP4 video files to text using OpenAI Whisper.
+Transcribes MKV/MP4 video and MP3 audio files to text using OpenAI Whisper.
 
 Usage:
-    # Transcribe all MKV files in a folder:
+    # Transcribe all supported files in a folder:
     python transcribe_meetings.py /path/to/meetings/
 
     # Transcribe a single file:
     python transcribe_meetings.py /path/to/meeting.mkv
+    python transcribe_meetings.py /path/to/meeting.mp3
 
     # Specify output folder:
     python transcribe_meetings.py /path/to/meetings/ --output /path/to/transcripts/
@@ -62,15 +63,15 @@ def build_transcript(result: dict, timestamps: bool) -> str:
     return "\n".join(lines)
 
 
-def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool = False):
-    """Extract audio from a video file and transcribe it."""
-    output_path = output_dir / (video_path.stem + ".txt")
+def transcribe_file(media_path: Path, output_dir: Path, model, timestamps: bool = False):
+    """Extract audio from a video or audio file and transcribe it."""
+    output_path = output_dir / (media_path.stem + ".txt")
 
     if output_path.exists():
         print(f"  [skip] Transcript already exists: {output_path.name}")
         return output_path
 
-    print(f"  Extracting audio from {video_path.name}...")
+    print(f"  Extracting audio from {media_path.name}...")
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         tmp_audio = tmp.name
 
@@ -78,7 +79,7 @@ def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool 
         # Extract audio with ffmpeg
         ffmpeg_result = subprocess.run(
             [
-                "ffmpeg", "-y", "-i", str(video_path),
+                "ffmpeg", "-y", "-i", str(media_path),
                 "-vn",                  # no video
                 "-acodec", "pcm_s16le", # WAV format Whisper prefers
                 "-ar", "16000",         # 16kHz sample rate
@@ -92,7 +93,7 @@ def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool 
             print(f"  [error] ffmpeg failed: {ffmpeg_result.stderr[-300:]}")
             return None
 
-        print(f"  Transcribing (this may take a while for long videos)...")
+        print(f"  Transcribing (this may take a while for long recordings)...")
         result = model.transcribe(tmp_audio, verbose=False)
         text = build_transcript(result, timestamps)
 
@@ -111,8 +112,8 @@ def transcribe_file(video_path: Path, output_dir: Path, model, timestamps: bool 
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Transcribe MKV/MP4 meeting recordings to text files.")
-    parser.add_argument("input", help="Path to an MKV/MP4 file or a folder containing them")
+    parser = argparse.ArgumentParser(description="Transcribe MKV/MP4/MP3 meeting recordings to text files.")
+    parser.add_argument("input", help="Path to an MKV/MP4/MP3 file or a folder containing them")
     parser.add_argument("--output", "-o", help="Output folder for transcripts (default: same as input)")
     parser.add_argument(
         "--model", "-m",
@@ -137,21 +138,21 @@ def main():
     input_path = Path(args.input)
 
     # Collect files to process
-    video_exts = {".mkv", ".mp4"}
+    media_exts = {".mkv", ".mp4", ".mp3"}
     if input_path.is_file():
-        if input_path.suffix.lower() not in video_exts:
-            print(f"Error: {input_path} is not a supported video file (.mkv, .mp4).")
+        if input_path.suffix.lower() not in media_exts:
+            print(f"Error: {input_path} is not a supported media file (.mkv, .mp4, .mp3).")
             sys.exit(1)
         files = [input_path]
         default_output = input_path.parent
     elif input_path.is_dir():
         files = sorted(
             f for f in input_path.iterdir()
-            if f.is_file() and f.suffix.lower() in video_exts
+            if f.is_file() and f.suffix.lower() in media_exts
         )
         default_output = input_path
         if not files:
-            print(f"No video files (.mkv, .mp4) found in: {input_path}")
+            print(f"No media files (.mkv, .mp4, .mp3) found in: {input_path}")
             sys.exit(1)
     else:
         print(f"Error: {input_path} does not exist.")
@@ -159,7 +160,7 @@ def main():
 
     output_dir = Path(args.output) if args.output else default_output / "transcripts"
 
-    print(f"Found {len(files)} video file(s)")
+    print(f"Found {len(files)} media file(s)")
     print(f"Model: {args.model}  |  Timestamps: {'yes' if args.timestamps else 'no'}  |  Output folder: {output_dir}\n")
 
     # Load model once for all files
