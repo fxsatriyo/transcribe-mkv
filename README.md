@@ -30,6 +30,9 @@ python transcribe.py /path/to/meetings/ --output /path/to/transcripts/
 # Use a larger, more accurate model
 python transcribe.py /path/to/meetings/ --model medium
 
+# Use the turbo model (large-v3-turbo) — near-large accuracy, much faster
+python transcribe.py /path/to/meetings/ --model turbo
+
 # Prefix each segment with a timestamp ([MM:SS] or [HH:MM:SS])
 python transcribe.py /path/to/meetings/ --timestamps
 ```
@@ -40,7 +43,7 @@ python transcribe.py /path/to/meetings/ --timestamps
 |--------|-------|---------|-------------|
 | `input` | — | required | Path to an MKV/MP4/MP3 file or a folder of such files |
 | `--output` | `-o` | `<input>/transcripts` | Output folder for transcript files |
-| `--model` | `-m` | `base` | Whisper model size: `tiny`, `base`, `small`, `medium`, `large`. Larger = more accurate but slower |
+| `--model` | `-m` | `base` | Whisper model: `tiny`, `base`, `small`, `medium`, `large`, `turbo`. Larger = more accurate but slower |
 | `--timestamps` | `-t` | off | Prefix each segment with a timestamp |
 
 ## How it works
@@ -67,3 +70,5 @@ Transcripts are written as UTF-8 `.txt` files. By default they go to a `transcri
 
 - The first run for a given model downloads the model weights; later runs reuse the cache.
 - Larger models need more memory and time. A GPU speeds transcription up considerably but is not required.
+- `turbo` is an alias for `large-v3-turbo`, a pruned/distilled version of `large-v3`. It needs roughly the same VRAM as `medium` (~6 GB) while being close to `large` in quality and several times faster. It is transcription-only — it is not trained for translation to English.
+- `turbo` requires **openai-whisper 20240930 or newer**. If your installed version is older, the script lists the models it does know and tells you to run `pip install -U openai-whisper`.

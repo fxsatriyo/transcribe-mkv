@@ -17,6 +17,9 @@ Usage:
     # Use a larger (more accurate) model:
     python transcribe_meetings.py /path/to/meetings/ --model medium
 
+    # Use the turbo model (large-v3-turbo: near-large accuracy, much faster):
+    python transcribe_meetings.py /path/to/meetings/ --model turbo
+
     # Include timestamps (one per segment, e.g. every ~5-10 seconds):
     python transcribe_meetings.py /path/to/meetings/ --timestamps
 
@@ -118,8 +121,12 @@ def main():
     parser.add_argument(
         "--model", "-m",
         default="base",
-        choices=["tiny", "base", "small", "medium", "large"],
-        help="Whisper model size. Larger = more accurate but slower. (default: base)",
+        choices=["tiny", "base", "small", "medium", "large", "turbo"],
+        help=(
+            "Whisper model. Larger = more accurate but slower. "
+            "'turbo' is large-v3-turbo: close to large accuracy at a fraction of the time "
+            "(requires openai-whisper 20240930 or newer). (default: base)"
+        ),
     )
     parser.add_argument(
         "--timestamps", "-t",
@@ -165,6 +172,13 @@ def main():
 
     # Load model once for all files
     print(f"Loading Whisper '{args.model}' model (downloads on first use)...")
+    if args.model not in whisper.available_models():
+        print(
+            f"Error: this installation of openai-whisper does not know the '{args.model}' model.\n"
+            f"       Available models: {', '.join(whisper.available_models())}\n"
+            f"       Upgrade with: pip install -U openai-whisper"
+        )
+        sys.exit(1)
     model = whisper.load_model(args.model)
     print("Model ready.\n")
 
